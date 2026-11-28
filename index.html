@@ -74,6 +74,22 @@ canvas#scene{display:block;width:100%;aspect-ratio:16/9;touch-action:manipulatio
 .choices button{font:400 17px/1.25 "Pixelify Sans",monospace;text-align:left;color:var(--ink);background:#231a2e;border:2px solid #4a3560;border-radius:4px;min-height:44px;padding:8px 12px;cursor:pointer}
 .choices button:hover,.choices button:focus-visible{border-color:var(--gold);outline:none;color:var(--gold)}
 .choices button::before{content:"▸ ";color:var(--gold)}
+.smm-camera{width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:clamp(10px,3vw,18px);border:2px solid var(--gold);border-radius:8px;background:#1b1424;color:var(--ink)}
+.smm-camera::backdrop{background:rgba(7,4,12,.64)}
+.smm-camera h2{margin:0 0 8px;color:var(--gold);font:600 clamp(16px,4vw,23px) "Pixelify Sans",monospace}
+.smm-camera p{margin:7px 0;color:var(--mute);font-size:14px}
+.smm-viewfinder{position:relative;overflow:hidden;border-radius:4px;background:#100b18}
+.smm-viewfinder img{display:block;width:100%;height:min(49dvh,315px);object-fit:cover}
+.smm-focus{position:absolute;left:var(--focus-x,50%);top:var(--focus-y,52%);transform:translate(-50%,-50%);width:52px;height:52px;border:2px dashed var(--gold);border-radius:9px;background:rgba(16,11,24,.18);color:var(--gold);font:22px monospace;cursor:crosshair}
+.smm-focus[aria-pressed=true]{border-color:#3ec9c1;border-style:solid;color:#3ec9c1}
+.smm-camera .btns{margin-top:8px}
+.smm-camera button:disabled{opacity:.48;cursor:default}
+.smm-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px auto;max-width:520px}
+.smm-strip[hidden],.smm-strip:empty{display:none}
+.smm-strip img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border:1px solid #5a4570;border-radius:4px}
+.smm-card{animation:smm-card-in .24s ease-out}
+@keyframes smm-card-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.smm-card{animation:none}}
 .inv{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;min-height:60px;background:#140f1c;border:2px solid #2e2340;border-radius:8px;padding:6px}
 .inv .empty{font:14px "Pixelify Sans",monospace;color:#6f6480;padding:0 6px}
 .slot{width:52px;height:52px;display:grid;place-items:center;background:#1e1629;border:2px solid #3a2c4c;border-radius:6px;cursor:pointer;padding:0}
@@ -158,9 +174,21 @@ html.isfs .endbox{position:fixed;inset:6%;margin:0;overflow:auto;z-index:10}
       <p id="loading" style="margin-top:10px">Загружаю залы…</p>
     </div></div>
     <div class="over" id="card" hidden><div><p class="k" id="cardK"></p><h2 id="cardT"></h2><p id="cardS"></p><p style="margin-top:14px">Тап, чтобы начать</p></div></div>
+    <dialog class="smm-camera" id="smmCamera" aria-labelledby="smmCameraTitle">
+      <h2 id="smmCameraTitle">Камера Динары</h2>
+      <div class="smm-viewfinder" id="smmViewfinder">
+        <img id="smmPhoto" alt="">
+        <button class="smm-focus" id="smmFocus" type="button" aria-label="Навести фокус" aria-pressed="false">+</button>
+      </div>
+      <p id="smmCameraStatus" aria-live="polite"></p>
+      <div class="btns">
+        <button class="btn" id="smmShutter" type="button" disabled>Снять кадр</button>
+        <button class="btn ghost" id="smmCameraBack" type="button">Опустить камеру</button>
+      </div>
+    </dialog>
   </div>
   <section class="endbox" id="end" hidden>
-    <p class="k" id="endK">Конец смены · 02:00</p><h2 id="endT"></h2><p id="endP"></p><ul id="endL"></ul>
+    <p class="k" id="endK">Конец смены · 02:00</p><h2 id="endT"></h2><p id="endP"></p><div class="smm-strip" id="smmEndClips"></div><ul id="endL"></ul>
     <p>Хочешь такой же вечер? Забронируй VIP-караоке или дорожку в Pingwin Premium.</p>
     <button class="btn" id="again" type="button">Сыграть заново</button>
   </section>
@@ -170,6 +198,7 @@ html.isfs .endbox{position:fixed;inset:6%;margin:0;overflow:auto;z-index:10}
       <div class="who" id="who"></div>
       <p class="say" id="say"></p>
       <div class="more" id="more"></div>
+      <div class="smm-strip" id="smmDraft" hidden></div>
       <div class="choices" id="choices"></div>
     </div>
   </div>
@@ -239,10 +268,10 @@ let SPH=160,PX=122/SPH; // высота спрайта менеджера в а�
 function sprite(k,x,feet,s=1,flip=false,clipY=null,bob=0){const a=ATL[k];if(!a)return;const w=a[2]*PX*s,h=a[3]*PX*s;
  c.save();if(clipY!=null){c.beginPath();c.rect(x-w,0,w*2,clipY);c.clip()}
  c.translate(x,feet-bob);if(flip)c.scale(-1,1);c.drawImage(IMG.atlas,a[0],a[1],a[2],a[3],-w/2,-h,w,h);c.restore();return{w,h}}
+const managerSpriteScale={zhasulan:1.12,dinara:1.07};
 function drawManagerFrame(key,col,row,x,feet,sceneScale,face){
- const im=managerSheets[key],frameWidth=im.width/6,frameHeight=im.height/2;
- const heightMultiplier=key==='zhasulan'?1.12:1;
- const scale=(122*sceneScale*150/160)*heightMultiplier/292;
+ const im=managerSheets[key],frameWidth=im.width/6,frameHeight=im.height/(key==='dinara'?3:2);
+ const scale=(122*sceneScale*150/160)*(managerSpriteScale[key]??1)/292;
  const width=frameWidth*scale,height=frameHeight*scale;
  c.save();
  c.translate(x,feet);
@@ -275,6 +304,11 @@ function drawPlayer(walking,scene){
   sprite(meFrame(walking),me.x,scene.floor,scene.s,me.face<0);
   return;
  }
+ if(S.smm&&!walking&&(smmCameraShot||S.sel==='smmCamera'||smmFlash>0)){
+  const raised=smmCameraShot?.raised||smmFlash>0;
+  drawManagerFrame('dinara',raised?1:0,2,me.x,scene.floor,scene.s,me.face);
+  return;
+ }
  const frame=walking?Math.floor(T*8)%5:Number(meFrame(false).slice(2));
  drawManagerFrame(S.character,frame,walking?1:0,me.x,scene.floor,scene.s,me.face);
 }
@@ -287,8 +321,17 @@ function portrait(k){drawPortrait(pfc,k==='me'?S.character:k)}
 function speakerName(k){return k==='me'&&S.character!=='me'?NAMES[S.character]+' (ты)':NAMES[k]}
 
 /* ---------- предметы ---------- */
-const ITEM={radio:['Рация',0],ring:['Коробочка с кольцом',1],ice:['Ведро льда',2],key:['Ключ от служебки',3],flash:['Фонарик',4],taxi:['Визитка такси',5],spray:['Пятновыводитель',6],cuff:['Коробка с запонками',7],cake:['Торт с кольцом',8],pkey:['Ключ от техшкафа',3],lkey:['Ключ от шкафчика находок',3],trophy:['Кубок турнира',10],phone:['Телефон Айдоса',11],smmPhone:['Телефон Динары',11]};
-function drawIcon(ctx,id,s){const r=ICN[ITEM[id][1]];if(!r||!IMG.icons)return;ctx.imageSmoothingQuality='high';ctx.drawImage(IMG.icons,r[0],r[1],r[2],r[3],0,0,s,s)}
+const ITEM={radio:['Рация',0],ring:['Коробочка с кольцом',1],ice:['Ведро льда',2],key:['Ключ от служебки',3],flash:['Фонарик',4],taxi:['Визитка такси',5],spray:['Пятновыводитель',6],cuff:['Коробка с запонками',7],cake:['Торт с кольцом',8],pkey:['Ключ от техшкафа',3],lkey:['Ключ от шкафчика находок',3],trophy:['Кубок турнира',10],phone:['Телефон Айдоса',11],smmCamera:['Камера Динары']};
+function drawIcon(ctx,id,s){
+ if(id==='smmCamera'){
+  ctx.save();ctx.scale(s/32,s/32);
+  ctx.fillStyle='#665978';ctx.fillRect(4,10,24,15);ctx.fillRect(9,7,8,4);
+  ctx.fillStyle='#211729';ctx.fillRect(6,12,20,11);ctx.fillStyle='#9c8bb3';ctx.fillRect(11,11,12,12);
+  ctx.fillStyle='#34283e';ctx.fillRect(13,13,8,8);ctx.fillStyle='#83cbd0';ctx.fillRect(15,14,4,4);
+  ctx.fillStyle='#f0c060';ctx.fillRect(7,13,3,2);ctx.restore();return;
+ }
+ const r=ICN[ITEM[id][1]];if(!r||!IMG.icons)return;ctx.imageSmoothingQuality='high';ctx.drawImage(IMG.icons,r[0],r[1],r[2],r[3],0,0,s,s);
+}
 
 /* ---------- сцены (координаты 640×360) ---------- */
 const VICT=()=>S.kamila&&S.kamila!=='gone'?'kamila':'coll';
@@ -396,7 +439,11 @@ function take(id){S.inv=S.inv.filter(i=>i!==id);if(S.sel===id)S.sel=null;renderI
 function sc(g,t,k){if(g)S.g=Math.max(0,Math.min(5,S.g+g));if(t)S.t=Math.max(0,Math.min(5,S.t+t));if(k)S.k=Math.max(0,Math.min(5,S.k+k));
  [['Гости',g],['Команда',t],['Касса',k]].forEach(([n,v])=>{if(v)pops.push({t:1.6,s:n+(v>0?' +':' −')})})}
 const saveKey=character=>character==='dinara'?'pingwin-smm':'pingwin-shift';
-function save(){try{localStorage.setItem(saveKey(S.character),JSON.stringify({...S,mini:null,sel:null,ready:null}))}catch(e){}}
+function save(){
+ const progress={...S,mini:null,sel:null,ready:null};
+ if(S.smm)progress.smm={...S.smm,x:me.x};
+ try{localStorage.setItem(saveKey(S.character),JSON.stringify(progress))}catch(e){}
+}
 function loadSave(character='me'){
  try{
   const saved=JSON.parse(localStorage.getItem(saveKey(character))||'null');
@@ -413,7 +460,7 @@ function loadSave(character='me'){
 function renderInv(){const el=$('inv');el.innerHTML=S.inv.length?'':'<span class="empty">Сумка пуста</span>';
  S.inv.forEach(id=>{const bt=document.createElement('button');bt.type='button';bt.className='slot';bt.title=ITEM[id][0];bt.setAttribute('aria-label',ITEM[id][0]);bt.setAttribute('aria-pressed',S.sel===id);
   const ic=document.createElement('canvas');ic.width=176;ic.height=176;drawIcon(ic.getContext('2d'),id,176);bt.append(ic);
-  bt.addEventListener('click',()=>{if(open||cardOpen||S.mini)return;S.sel=S.sel===id?null:id;renderInv();$('hover').textContent=S.sel?ITEM[S.sel][0]+' → тапни, куда применить':''});el.appendChild(bt)})}
+  bt.addEventListener('click',()=>{if(open||cardOpen||S.mini||smmCameraShot?.raised)return;S.sel=S.sel===id?null:id;renderInv();$('hover').textContent=S.sel?ITEM[S.sel][0]+' → тапни, куда применить':''});el.appendChild(bt)})}
 
 /* ---------- цели ---------- */
 function goal(){const g=(t,s,x,y=0)=>[t,s,x,y];
@@ -458,7 +505,7 @@ function hop(from,to){if(from===to)return null;const q=[[from]],seen={[from]:1};
 /* ---------- диалоги ---------- */
 const dl={who:$('who'),say:$('say'),more:$('more'),ch:$('choices')};
 let Qd=[],Cd=null,after=null,typing=null,open=false;
-function talk(lines,choices,then){Qd=lines.slice();Cd=choices||null;after=then||null;open=true;S.sel=null;renderInv();next()}
+function talk(lines,choices,then){$('smmDraft').hidden=true;Qd=lines.slice();Cd=choices||null;after=then||null;open=true;S.sel=null;renderInv();next()}
 const say1=t=>talk([['me',t]]);
 function next(){dl.ch.innerHTML='';
  if(Qd.length){let [w,t]=Qd.shift();CUR=w;const radio=w.startsWith('r:');const k=radio?w.slice(2):w;if(radio)sfx('radio',.45);dl.who.textContent=speakerName(k)+(radio?' · рация':'');portrait(k);type(t);return}
@@ -467,7 +514,7 @@ function next(){dl.ch.innerHTML='';
  open=false;CUR=null;const a=after;after=null;idle();if(a)a()}
 function type(t){clearInterval(typing);let i=0;dl.say.textContent='';dl.more.textContent='';dl.say.dataset.full=t;
  typing=setInterval(()=>{i+=2;dl.say.textContent=t.slice(0,i);if(i%6===0)blip();if(i>=t.length){clearInterval(typing);typing=null;dl.say.textContent=t;dl.more.textContent='тап — дальше'}},24)}
-function idle(){if(S.mini)return;dl.who.textContent=speakerName('me');portrait('me');dl.say.textContent=goal()[0]+'.';dl.more.textContent='';$('goal').textContent=goal()[0]}
+function idle(){if(S.mini)return;$('smmDraft').hidden=true;dl.who.textContent=speakerName('me');portrait('me');dl.say.textContent=goal()[0]+'.';dl.more.textContent='';$('goal').textContent=goal()[0]}
 function advance(){if(!open||dl.ch.children.length)return;if(typing){clearInterval(typing);typing=null;dl.say.textContent=dl.say.dataset.full;dl.more.textContent='тап — дальше';return}next()}
 $('dlg').addEventListener('click',advance);
 
@@ -482,7 +529,7 @@ const INTRO=[
  ()=>talk([['r:timur','Шеф, в боулинге погасло табло! Финал турнира, корпоратив спорит, кто победил.'],['me','Иду считать.']]),
  ()=>talk([['r:sanzhar','Шеф, в VIP-2 гость потерял телефон. У него в шесть утра самолёт, посадочный — в телефоне.'],['me','Поднимаюсь.']])
 ];
-function chapter(n){S.ch=n;save();cardOpen=true;const [k,t,s]=chapterList(S.character)[n];$('cardK').textContent=(t<'1'?'Ночь на субботу, ':'Пятница, ')+t;confetti=0;$('cardT').textContent=k;$('cardS').textContent=s;$('card').hidden=false;
+function chapter(n){S.ch=n;save();cardOpen=true;const [k,t,s]=chapterList(S.character)[n];$('cardK').textContent=(t<'1'?'Ночь на субботу, ':'Пятница, ')+t;confetti=0;$('cardT').textContent=k;$('cardS').textContent=s;$('card').classList.toggle('smm-card',Boolean(S.smm));$('card').hidden=false;
  beep(523,.12,'triangle',.05);setTimeout(()=>beep(784,.16,'triangle',.05),140);idle()}
 $('card').addEventListener('click',()=>{
  if(!cardOpen)return;
@@ -494,33 +541,108 @@ const nextCh=n=>()=>setTimeout(()=>chapter(n),700);
 
 /* ---------- Динара: за кадром ---------- */
 const SMM_INTRO=[
- [['me','Пятничная смена. К закрытию нужно собрать ролик из трёх кадров.'],['me','Камила уже снимает у входа. Судя по комментариям, у нас якобы пропали брони.']],
- [['me','23:40. Один кадр в черновике. Ерлан зовёт в VIP-1, говорит, через минуту будет сюрприз.']],
+ [['me','К закрытию нужно собрать ролик из трёх кадров. Камера пока на стойке.'],['me','Камила уже снимает у входа. В комментариях решили, что у нас пропали брони.']],
+ [['me','Один кадр в черновике. Ерлан зовёт в VIP-1. Пойду через балкон.']],
  [['me','Свет погас, музыка тоже. В чате уже пишут, что Pingwin закрылся. Надо понять, что происходит.']]
 ];
 const SMM_STEPS=[
  [
+  {scene:'lobby',text:'Забери камеру со стойки',target:{n:'Камера на стойке',x:300,y:252,w:42,h:27,at:321,act:smmTakeCamera}},
   {scene:'lobby',text:'Поговори с Камилой у входа',target:{k:'kamila',x:392,act:smmQueue}},
   {scene:'lobby',text:'Проверь список броней на планшете',target:{n:'Планшет с бронями',x:284,y:204,w:38,h:30,at:300,act:smmCheckBookings}},
-  {scene:'lobby',text:'Вернись к Камиле и выбери ответ для сторис',target:{k:'kamila',x:392,act:smmReply}}
+  {scene:'lobby',text:'Вернись к Камиле и выбери ответ для сторис',target:{k:'kamila',x:392,act:smmReply}},
+  {scene:'lobby',text:'Подойди к точке съёмки в ресепшне',target:()=>S.smm.kamila?
+   {k:'host',x:246,act:smmFilmLobby}:{n:'Очередь у входа',x:120,y:186,w:62,h:96,at:177,act:smmFilmLobby}}
  ],
  [
   {scene:'vip1',text:'Найди Ерлана в VIP-1',target:{k:'erlan',x:250,act:smmAskErlan}},
-  {scene:'vip1',text:'Спроси Асель, какой кадр можно опубликовать',target:{k:'asel',x:340,act:smmAskAsel}}
+  {scene:'vip1',text:'Спроси Асель, какой кадр можно опубликовать',target:{k:'asel',x:340,act:smmAskAsel}},
+  {scene:'vip1',text:'Займи согласованный ракурс и сними кадр',target:()=>S.smm.cakeOnly?
+   {n:'Торт и свечи',x:150,y:228,w:80,h:53,at:180,act:smmFilmParty}:
+   {n:'Ракурс на руки пары',x:379,y:221,w:76,h:63,at:410,act:smmFilmParty}},
+  {scene:'lobby',text:'Вернись на ресепшн к Айгерим',target:{k:'host',x:246,act:smmStartBlackout}}
  ],
  [
   {scene:'lobby',text:'Уточни у Айгерим, что происходит',target:{k:'host',x:246,act:smmAskHost}},
-  {scene:'hall',text:'Сними последний кадр в зале',target:{n:'Свечи на столах',x:300,y:246,w:70,h:44,at:335,act:smmCaptureLights}},
-  {scene:'hall',text:'Открой черновик и собери ролик',target:{n:'Черновик ролика',x:300,y:246,w:70,h:44,at:335,act:smmEdit}}
+  {scene:'hall',text:'Подойди к столам и сними последний кадр',target:{n:'Свечи на столах',x:300,y:246,w:70,h:44,at:335,act:smmFilmHall}},
+  {scene:'lobby',text:'Вернись к стойке и собери ролик',target:{n:'Черновик ролика',x:300,y:252,w:42,h:33,at:321,act:smmEdit}}
  ]
 ];
-function smmStep(){return SMM_STEPS[S.ch][S.smm.step]}
+const SMM_PHOTOS={
+ 'Айгерим объясняет, как попасть на дорожку':['lobby-update',35,36],
+ 'Очередь у входа':['lobby-queue',52,47],
+ 'Руки Асель и Ерлана':['party-hands',50,54],
+ 'Торт и свечи в VIP-1':['party-cake',50,47],
+ 'Свечи в зале, кадр Камилы':['hall-candles',50,79],
+ 'Свечи в зале · ракурс Камилы':['hall-candles',50,79],
+ 'В зале снова загорается свет':['hall-light',54,41]
+};
+const smmCameraDialog=$('smmCamera');
+let smmCameraShot=null,smmFlash=0;
+function smmStep(){
+ const step=SMM_STEPS[S.ch][S.smm.step];
+ return typeof step.target==='function'?{...step,target:step.target()}:step;
+}
 function smmNextStep(){S.smm.step++;save();idle()}
-function smmChapter(n,scene,x){
+function smmChapter(n){
  S.smm.step=0;
- S.scene=scene;
- me.x=me.tx=x;me.cb=null;me.face=1;
  chapter(n);
+}
+function smmTakeCamera(){
+ give('smmCamera');
+ talk([['me','Камера со мной. Сначала посмотрю, что сняла Камила.']],null,smmNextStep);
+}
+function smmAim(label,line,finish){
+ smmCameraShot={label,finish};
+ talk([['me',line]],[{t:'Поднять камеру',go:smmOpenCamera}]);
+}
+function smmOpenCamera(){
+ const shot=smmCameraShot;
+ const {label}=shot;
+ shot.raised=true;
+ const [file,x,y]=SMM_PHOTOS[label];
+ $('smmPhoto').src='assets/smm/'+file+'.webp';
+ $('smmPhoto').alt=label;
+ $('smmViewfinder').style.setProperty('--focus-x',x+'%');
+ $('smmViewfinder').style.setProperty('--focus-y',y+'%');
+ $('smmFocus').setAttribute('aria-pressed','false');
+ $('smmShutter').disabled=true;
+ $('smmCameraStatus').textContent='Наведи фокус на рамку в кадре.';
+ const delay=matchMedia('(prefers-reduced-motion: reduce)').matches?0:260;
+ setTimeout(()=>{
+  if(smmCameraShot!==shot)return;
+  smmCameraDialog.showModal();
+  $('smmFocus').focus();
+ },delay);
+}
+function smmLowerCamera(){
+ smmCameraShot=null;smmCameraDialog.close();idle();
+}
+$('smmFocus').addEventListener('click',()=>{
+ $('smmFocus').setAttribute('aria-pressed','true');
+ $('smmShutter').disabled=false;
+ $('smmCameraStatus').textContent='Фокус наведён. Кадр готов к съёмке.';
+ $('smmShutter').focus();
+});
+$('smmShutter').addEventListener('click',()=>{
+ if(!smmCameraShot||$('smmShutter').disabled)return;
+ const {label,finish}=smmCameraShot;
+ smmCameraShot=null;smmCameraDialog.close();
+ S.smm.clips.push(label);
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)smmFlash=.18;
+ beep(780,.055,'triangle',.024);
+ finish();
+});
+$('smmCameraBack').addEventListener('click',smmLowerCamera);
+smmCameraDialog.addEventListener('cancel',e=>{e.preventDefault();smmLowerCamera()});
+function smmShowClips(container){
+ container.replaceChildren();
+ for(const label of S.smm.clips){
+  const photo=SMM_PHOTOS[label];
+  if(!photo)continue;
+  const im=document.createElement('img');im.src='assets/smm/'+photo[0]+'.webp';im.alt=label;
+  container.append(im);
+ }
 }
 function smmScore(reach,trust){
  const stats=S.smm;
@@ -537,16 +659,22 @@ function smmCheckBookings(){
 }
 function smmReply(){
  talk([['kamila','Мои подписчики ждут продолжения. Что снимаем?']],[
-  {t:'Снять апдейт с Камилой и Айгерим',go:()=>smmPublishReply(true)},
-  {t:'Выложить очередь с короткой подписью',go:()=>smmPublishReply(false)}
+  {t:'Снять апдейт с Камилой и Айгерим',go:()=>smmPrepareReply(true)},
+  {t:'Снять очередь с короткой подписью',go:()=>smmPrepareReply(false)}
  ]);
 }
-function smmPublishReply(withKamila){
+function smmPrepareReply(withKamila){
  S.smm.kamila=withKamila;
- S.smm.clips.push(withKamila?'Айгерим объясняет, как попасть на дорожку':'Очередь у входа');
- smmScore(withKamila?1:2,withKamila?2:-1);
- const line=withKamila?'Давай отмечу тебя. Если вечером ещё что-то случится, пришлю свои кадры.':'Просмотры летят. Только в комментах всё ещё спрашивают, куда делись брони.';
- talk([['kamila',line]],null,()=>smmChapter(1,'balcony',128));
+ talk([['me',withKamila?'Встану у стойки, чтобы снять Айгерим.':'Подойду к входу и сниму очередь со спины.']],null,smmNextStep);
+}
+function smmFilmLobby(){
+ const withKamila=S.smm.kamila;
+ const label=withKamila?'Айгерим объясняет, как попасть на дорожку':'Очередь у входа';
+ smmAim(label,withKamila?'Айгерим готова. Снимаю у стойки.':'С этого места видна вся очередь.',()=>{
+  smmScore(withKamila?1:2,withKamila?2:-1);
+  const line=withKamila?'Если вечером ещё что-то случится, пришлю свои кадры.':'Просмотры летят. Только в комментах всё ещё спрашивают, куда делись брони.';
+  talk([['kamila',line]],null,()=>smmChapter(1));
+ });
 }
 function smmAskErlan(){
  talk([['erlan','Динара, я сейчас сделаю Асель предложение. Снимешь?'],
@@ -554,26 +682,37 @@ function smmAskErlan(){
 }
 function smmAskAsel(){
  talk([['asel','Можно снять наши руки. Лицо я бы оставила для себя. А торт снимай сколько хочешь.']],[
-  {t:'Снять руки и первое «да»',go:()=>smmCaptureParty(false)},
-  {t:'Снять торт и свечи',go:()=>smmCaptureParty(true)}
+  {t:'Снять руки и первое «да»',go:()=>smmPrepareParty(false)},
+  {t:'Снять торт и свечи',go:()=>smmPrepareParty(true)}
  ]);
 }
-function smmCaptureParty(cakeOnly){
- S.smm.clips.push(cakeOnly?'Торт и свечи в VIP-1':'Руки Асель и Ерлана');
- smmScore(cakeOnly?0:1,cakeOnly?1:0);
- talk([['me',cakeOnly?'Свечи в кадре. За дверью все уже хлопают.':'Снимаю руки. Асель сказала «да»!']],null,()=>{
-  S.s7dark=1;bgm.pause();sfx('power_off',.8);
-  smmChapter(2,'lobby',300);
+function smmPrepareParty(cakeOnly){
+ S.smm.cakeOnly=cakeOnly;
+ smmNextStep();
+}
+function smmFilmParty(){
+ const cakeOnly=S.smm.cakeOnly;
+ const label=cakeOnly?'Торт и свечи в VIP-1':'Руки Асель и Ерлана';
+ smmAim(label,cakeOnly?'Подойду к торту ближе. Пламя свечей видно отсюда.':'Камеру держу низко. В кадре будут только руки.',()=>{
+  smmScore(cakeOnly?0:1,cakeOnly?1:0);
+  talk([['me','Второй кадр готов. Вернусь на ресепшн, пока ролик сохраняется.']],null,smmNextStep);
  });
+}
+function smmStartBlackout(){
+ talk([['host','Дин, ты как раз вовремя. Поможешь ответить на сообщения?'],
+  ['me','Да. Секунду, сейчас открою…']],null,()=>{
+   S.s7dark=1;bgm.pause();sfx('power_off',.8);smmChapter(2);
+  });
 }
 function smmAskHost(){
  talk([['host','Свет погас во всём квартале. Мы открыты. В зале уже несут свечи на столы.'],
-  ['me',S.smm.kamila?'Камила пишет, что сняла зал на телефон. Схожу туда за последним кадром.':'Схожу в зал. Хочу поймать момент, когда вернётся свет.']],null,smmNextStep);
+  ['me',S.smm.kamila?'Камила подсказала, с какого столика видно свечи и весь зал. Схожу туда за кадром.':'Схожу в зал. Хочу поймать момент, когда вернётся свет.']],null,smmNextStep);
 }
-function smmCaptureLights(){
- S.smm.clips.push(S.smm.kamila?'Свечи в зале, кадр Камилы':'В зале снова загорается свет');
- talk([['me',S.smm.kamila?'Камила прислала кадр со свечами. Сохраню и отмечу её в публикации.':'Свет возвращается. Гости хлопают, успела снять!']],null,()=>{
-  S.s7power=1;playMusic();smmNextStep();
+function smmFilmHall(){
+ const label=S.smm.kamila?'Свечи в зале · ракурс Камилы':'В зале снова загорается свет';
+ smmAim(label,S.smm.kamila?'Отсюда в кадр попадают свечи и фонарики гостей.':'Лампы загораются. Сейчас поймаю реакцию гостей!',()=>{
+  S.s7power=1;playMusic();
+  talk([['me','Все три кадра есть. Вернусь к стойке и соберу ролик.']],null,smmNextStep);
  });
 }
 function smmEdit(){
@@ -582,6 +721,8 @@ function smmEdit(){
   {t:'По порядку: '+[first,second,last].join(' → '),go:()=>smmPublish(false)},
   {t:'Начать с блэкаута и подписи «Pingwin закрылся?»',go:()=>smmPublish(true)}
  ]);
+ const draft=$('smmDraft');
+ smmShowClips(draft);draft.hidden=false;
 }
 function smmPublish(blackoutFirst){
  if(blackoutFirst)S.smm.clips.unshift(S.smm.clips.pop());
@@ -602,6 +743,7 @@ function smmEnd(title,summary){
  $('endK').textContent='Динара · За кадром';
  $('endT').textContent=title;
  $('endP').textContent=summary;
+ smmShowClips($('smmEndClips'));
  $('endL').innerHTML='';
  for(const text of ['Охват '+S.smm.reach+' / 5','Доверие '+S.smm.trust+' / 5',...S.smm.clips]){
   const line=document.createElement('li');line.textContent=text;$('endL').append(line);
@@ -776,6 +918,7 @@ let confetti=0;const CONF=Array.from({length:90},(_,i)=>({x:Math.random()*640,y:
 const rating=()=>Math.round((S.g+S.t+S.k)/3);
 function endCard(){endOpen=true;const st=n=>'★'.repeat(Math.max(1,Math.round(n*3/5)))+'☆'.repeat(3-Math.max(1,Math.round(n*3/5)));const r=rating();
  $('endK').textContent='Конец смены · 02:00';
+ $('smmEndClips').replaceChildren();
  $('endT').textContent=r>=4?'Легенда смены':r>=3?'Пережили!':'Тяжёлая ночь';
  $('endP').textContent='Ерлан сделал Асель предложение. Тайный гость поставил смене '+r+' из 5.';
  $('endL').innerHTML=[`Гости ${st(S.g)}`,`Команда ${st(S.t)}`,`Касса ${st(S.k)}`,'Айгерим: '+(S.host>0?'поддержала':'отчитала'),'Камила: '+({vip:'в VIP-3',bowl:'на дорожке',gone:'ушла'}[S.kamila]||'—'),'Виктор Палыч: '+(S.viktor==='good'?'доволен':'обижен'),'Бауыржан: '+(S.bauChoice>0?'договорились':'оштрафован'),'Даурен: '+({taxi:'уехал на такси',out:'выведен',warn:'остался с предупреждением'}[S.s4d]||'—')].map(s=>'<li>'+s+'</li>').join('');
@@ -870,7 +1013,7 @@ function pos(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r
 function smmTarget(){
  if(S.done)return null;
  const {scene,target}=smmStep();
- return scene===S.scene?{...target,use:{smmPhone:target.act}}:null;
+ return scene===S.scene?{...target,use:{smmCamera:target.act}}:null;
 }
 function sceneNpcs(){
  if(!S.smm)return SC[S.scene].npcs().filter(Boolean);
@@ -893,7 +1036,7 @@ cv.addEventListener('pointerleave',()=>{if(!S||!S.sel)hov.textContent=''});
 cv.addEventListener('pointerdown',e=>{if(!S||!S.mini)return;const p=pos(e);S.mini.drag=1;miniDrag(p)});
 cv.addEventListener('pointermove',e=>{if(!S||!S.mini||!S.mini.drag)return;miniDrag(pos(e))});
 addEventListener('pointerup',e=>{if(!S||!S.mini||!S.mini.drag)return;S.mini.drag=0;miniUp()});
-cv.addEventListener('click',e=>{if(!started||cardOpen||endOpen||fade.d)return;const p=pos(e);if(S.mini){miniTap(p);return}if(open){advance();return}
+cv.addEventListener('click',e=>{if(!started||cardOpen||endOpen||fade.d||smmCameraShot?.raised)return;const p=pos(e);if(S.mini){miniTap(p);return}if(open){advance();return}
  if(S.ready&&SC[S.scene].closeup){const bh=backHot()[0];if(!(bh&&p.x<bh.x+bh.w&&p.y>bh.y)){S.mini=makeMini(S.ready);S.ready=null;hov.textContent='';miniHelp();return}}
  const h=hit(p),s=SC[S.scene];
  if(h){hov.textContent=h.n;const sel=S.sel;me.tx=Math.max(s.min,Math.min(s.max,h.at));
@@ -914,7 +1057,7 @@ function hud(){c.save();c.fillStyle='rgba(12,8,20,.78)';c.strokeStyle='#4a3560';
  pops=pops.filter(p=>(p.t-=1/60)>0);pops.forEach((p,i)=>{c.globalAlpha=Math.min(1,p.t);c.fillStyle='#f0c060';c.font='600 13px "Pixelify Sans",monospace';c.fillText(p.s,16,82+i*16+(1.6-p.t)*-6);c.globalAlpha=1});c.restore()}
 function rr(x,y,w,h){c.beginPath();typeof c.roundRect==='function'?c.roundRect(x,y,w,h,6):c.rect(x,y,w,h)}
 let last=performance.now();
-function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;POSET=Math.max(0,POSET-dt);
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;POSET=Math.max(0,POSET-dt);smmFlash=Math.max(0,smmFlash-dt);
  if(!started||!S){requestAnimationFrame(frame);return}
  if(fade.d){fade.a+=dt*5*fade.d;if(fade.a>=1&&fade.d>0){fade.a=1;fade.d=-1;const cb=fade.cb;fade.cb=null;cb&&cb()}if(fade.a<=0&&fade.d<0){fade.a=0;fade.d=0}}
  const s=SC[S.scene],d=me.tx-me.x,walking=Math.abs(d)>.8&&!fade.d;
@@ -924,6 +1067,9 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;POSET=
  c.drawImage(IMG[S.scene],0,0,LW,LH);
  if(!s.closeup){
   sceneNpcs().forEach(n=>sprite(n.k,n.x,n.feet||s.floor,s.s,false,n.clip||null,Math.sin(T*2+n.x)>.95?1:0));
+  if(S.smm&&S.scene==='lobby'&&S.ch===0&&S.smm.step===0&&!has('smmCamera')){
+   c.save();c.translate(309,253);drawIcon(c,'smmCamera',24);c.restore();
+  }
   drawPlayer(walking,s);
   (s.fg||[]).forEach(f=>{c.save();c.beginPath();f.p.forEach(([px,py],i)=>i?c.lineTo(px,py):c.moveTo(px,py));c.closePath();c.clip();c.globalAlpha=f.a;c.drawImage(IMG[S.scene],0,0,LW,LH);c.restore()});
   s.hot().forEach(h=>{if(!h.mk)return;const [mx,my]=h.mk,pulse=.6+Math.sin(T*4)*.3;c.save();c.globalAlpha=pulse;c.fillStyle='rgba(12,8,20,.7)';c.beginPath();c.arc(mx,my,11,0,7);c.fill();c.strokeStyle='#f0c060';c.lineWidth=2;c.stroke();
@@ -938,6 +1084,7 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;POSET=
  else if(S.ready&&s.closeup&&!open&&!fade.d){const a=.65+Math.sin(T*4)*.3;c.save();c.globalAlpha=a;c.fillStyle='rgba(12,8,20,.8)';rr(LW/2-95,LH/2-16,190,32);c.fill();c.strokeStyle='#f0c060';c.lineWidth=1.5;c.stroke();c.fillStyle='#f0c060';c.font='600 14px "Pixelify Sans",monospace';c.textAlign='center';c.textBaseline='middle';c.fillText('Тапни, чтобы начать',LW/2,LH/2);c.restore()}
  if(s.closeup&&!S.mini)s.hot().forEach(h=>{if(!h.mk)return;const [mx,my]=h.mk;c.save();c.fillStyle='rgba(12,8,20,.8)';rr(mx-26,my-12,60,24);c.fill();c.strokeStyle='#f0c060';c.stroke();c.fillStyle='#f0c060';c.font='600 12px "Pixelify Sans",monospace';c.textAlign='center';c.textBaseline='middle';c.fillText('← Назад',mx+4,my);c.restore()});
  hud();
+ if(smmFlash>0){c.fillStyle='rgba(255,244,224,'+(smmFlash*1.5)+')';c.fillRect(0,0,LW,LH)}
  if(fade.a>0){c.fillStyle=`rgba(0,0,0,${fade.a})`;c.fillRect(0,0,LW,LH)}
  requestAnimationFrame(frame)}
 
@@ -963,17 +1110,28 @@ sndBtn.addEventListener('click',e=>{e.stopPropagation();MUTED=!MUTED;try{localSt
 document.addEventListener('visibilitychange',()=>{if(document.hidden){bgm.pause();try{ac&&ac.suspend()}catch(_){}}else{try{ac&&ac.resume()}catch(_){}playMusic()}});
 syncSnd();
 function playerChoice(key){return Object.hasOwn(PLAYERS,key)?key:'me'}
+function restoreSmmProgress(){
+ if(!S.smm){
+  S.smm={version:2,step:0,reach:1,trust:2,kamila:false,clips:[]};
+  return;
+ }
+ if(S.smm.version===2)return;
+ const revisedSteps=[[0,2,3],[0,1],[0,1,2]];
+ S.smm.step=revisedSteps[S.ch][S.smm.step]??0;
+ S.smm.version=2;
+ S.inv=S.ch>0||S.smm.step>0?['smmCamera']:[];
+}
 function start(saved,character='me'){
  S={...NEW(),...saved,character:playerChoice(saved?saved.character:character)};
- if(S.character==='dinara'&&!S.smm){
-  S.smm={step:0,reach:1,trust:2,kamila:false,clips:[]};
-  S.inv=['smmPhone'];
- }
+ if(S.character==='dinara')restoreSmmProgress();
  started=true;endOpen=false;confetti=0;$('end').hidden=true;$('start').hidden=true;
  setTimeout(playMusic,0);
- me.x=me.tx=300;me.face=1;me.cb=null;
+ const scene=SC[S.scene];
+ const savedX=Number.isFinite(S.smm?.x)?S.smm.x:300;
+ me.x=me.tx=Math.max(scene.min,Math.min(scene.max,savedX));me.face=1;me.cb=null;
  clearInterval(typing);typing=null;Qd=[];Cd=null;after=null;CUR=null;open=false;
  POSE=null;POSET=0;fade={a:0,d:0,cb:null};pops=[];dl.ch.innerHTML='';hov.textContent='';
+ smmCameraShot=null;smmFlash=0; if(smmCameraDialog.open)smmCameraDialog.close();
  renderInv();chapter(S.ch);
 }
 function fillPlayerOptions(selected){
