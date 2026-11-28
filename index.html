@@ -215,15 +215,16 @@ const $=id=>document.getElementById(id);
 const LW=640,LH=360;let K=1.5;
 const cv=$('scene'),c=cv.getContext('2d');
 /* разрешение холста = реальный размер на экране × плотность пикселей (до 2560 по ширине) */
-function fitCanvas(){const r=cv.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,3);
- const w=Math.round(Math.min(2560,Math.max(960,(r.width||640)*dpr)));if(Math.abs(w-cv.width)<8&&cv.height)return;
+const COARSE=matchMedia('(pointer:coarse)').matches;
+function fitCanvas(){const r=cv.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);
+ const w=Math.round(Math.min(COARSE?1600:2560,Math.max(960,(r.width||640)*dpr)));if(Math.abs(w-cv.width)<8&&cv.height)return;
  cv.width=w;cv.height=Math.round(w*LH/LW);K=w/LW;c.setTransform(K,0,0,K,0,0);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';if(w>1000)upgradeHD()}
 addEventListener('resize',()=>setTimeout(fitCanvas,60));
 
 /* ---------- ассеты ---------- */
 const BGN=['lobby','hall','bowling','machine','kitchen','balcony','vip1','vip2','vip3','wc','back','panel','c_tablet','c_pin','c_cctv','c_locker','c_dress','c_cake','c_score','c_gen','c_sofa'];
 const IMG={};let ATL={},ICN=[],RIG=null;
-function load(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src})}
+function load(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>{i.decode?i.decode().then(()=>ok(i),()=>ok(i)):ok(i)};i.onerror=no;i.src=src})}
 const managerSheets={};
 const PLAYERS={me:'Менеджер',asema:'Асема',dilnaz:'Дильназ',zhasulan:'Жасулан',dinara:'Динара'};
 const managerImages=Object.keys(PLAYERS).slice(1).map(name=>
@@ -1056,6 +1057,14 @@ function hud(){c.save();c.fillStyle='rgba(12,8,20,.78)';c.strokeStyle='#4a3560';
  c.textAlign='left';c.fillStyle='rgba(12,8,20,.7)';const nm=SC[S.scene].name;c.font='600 11px "Pixelify Sans",monospace';const tw=c.measureText(nm).width;rr(LW/2-tw/2-10,10,tw+20,20);c.fill();c.fillStyle='#f0c060';c.textAlign='center';c.fillText(nm,LW/2,20);c.textAlign='left';
  pops=pops.filter(p=>(p.t-=1/60)>0);pops.forEach((p,i)=>{c.globalAlpha=Math.min(1,p.t);c.fillStyle='#f0c060';c.font='600 13px "Pixelify Sans",monospace';c.fillText(p.s,16,82+i*16+(1.6-p.t)*-6);c.globalAlpha=1});c.restore()}
 function rr(x,y,w,h){c.beginPath();typeof c.roundRect==='function'?c.roundRect(x,y,w,h,6):c.rect(x,y,w,h)}
+/* кэш слоёв сцены: фон и передний план заранее отрисованы в размер холста — за кадр по одной копии */
+const LC={bg:document.createElement('canvas'),fg:document.createElement('canvas'),key:''};
+function layers(id,s){const im=IMG[id],key=id+'|'+cv.width+'|'+(im&&im.src);if(LC.key===key)return;LC.key=key;
+ for(const k of ['bg','fg']){LC[k].width=cv.width;LC[k].height=cv.height}
+ const b=LC.bg.getContext('2d');b.imageSmoothingQuality='high';b.drawImage(im,0,0,cv.width,cv.height);
+ const f=LC.fg.getContext('2d');f.clearRect(0,0,cv.width,cv.height);LC.hasFg=!!(s.fg&&s.fg.length);
+ (s.fg||[]).forEach(q=>{f.save();f.setTransform(K,0,0,K,0,0);f.beginPath();q.p.forEach(([px,py],i)=>i?f.lineTo(px,py):f.moveTo(px,py));f.closePath();f.clip();f.globalAlpha=q.a;f.setTransform(1,0,0,1,0,0);f.drawImage(LC.bg,0,0);f.restore()})}
+function blit(cn){c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(cn,0,0);c.restore()}
 let last=performance.now();
 function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;POSET=Math.max(0,POSET-dt);smmFlash=Math.max(0,smmFlash-dt);
  if(!started||!S){requestAnimationFrame(frame);return}
@@ -1064,14 +1073,14 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;T+=dt;POSET=
  if(walking){const st=Math.min(Math.abs(d),92*s.s*dt);me.x+=st*Math.sign(d);me.face=Math.sign(d);me.ph+=st/(62*s.s)*Math.PI}else if(me.cb&&!fade.d){const cb=me.cb;me.cb=null;cb()}
  if(!S.smm&&S.ch===0&&S.radio&&Object.keys(S.vis).length===3&&!S.erlanCalled&&!open&&!fade.d&&!cardOpen){S.erlanCalled=1;S.erlanHere=1;talk([['r:host','Шеф, к вам гость на ресепшн. Ерлан, у него сегодня день рождения.']])}
  updMini(dt);ambient();
- c.drawImage(IMG[S.scene],0,0,LW,LH);
+ layers(S.scene,s);blit(LC.bg);
  if(!s.closeup){
   sceneNpcs().forEach(n=>sprite(n.k,n.x,n.feet||s.floor,s.s,false,n.clip||null,Math.sin(T*2+n.x)>.95?1:0));
   if(S.smm&&S.scene==='lobby'&&S.ch===0&&S.smm.step===0&&!has('smmCamera')){
    c.save();c.translate(309,253);drawIcon(c,'smmCamera',24);c.restore();
   }
   drawPlayer(walking,s);
-  (s.fg||[]).forEach(f=>{c.save();c.beginPath();f.p.forEach(([px,py],i)=>i?c.lineTo(px,py):c.moveTo(px,py));c.closePath();c.clip();c.globalAlpha=f.a;c.drawImage(IMG[S.scene],0,0,LW,LH);c.restore()});
+  if(LC.hasFg)blit(LC.fg);
   s.hot().forEach(h=>{if(!h.mk)return;const [mx,my]=h.mk,pulse=.6+Math.sin(T*4)*.3;c.save();c.globalAlpha=pulse;c.fillStyle='rgba(12,8,20,.7)';c.beginPath();c.arc(mx,my,11,0,7);c.fill();c.strokeStyle='#f0c060';c.lineWidth=2;c.stroke();
    c.fillStyle='#f0c060';c.font='600 12px "Pixelify Sans",monospace';c.textAlign='center';c.textBaseline='middle';c.fillText('⇄',mx,my+1);c.restore()});
   if((s.dark||(S.s7dark&&!S.s7power))&&!S.mini){const ly=s.floor-60*s.s,bo=!s.dark;const g=c.createRadialGradient(me.x,ly,bo?24*s.s:30,me.x,ly,bo?100*s.s:170);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.94)');c.fillStyle=g;c.fillRect(0,0,LW,LH)}
