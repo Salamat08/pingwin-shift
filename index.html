@@ -241,7 +241,8 @@ function sprite(k,x,feet,s=1,flip=false,clipY=null,bob=0){const a=ATL[k];if(!a)r
  c.translate(x,feet-bob);if(flip)c.scale(-1,1);c.drawImage(IMG.atlas,a[0],a[1],a[2],a[3],-w/2,-h,w,h);c.restore();return{w,h}}
 function drawManagerFrame(key,col,row,x,feet,sceneScale,face){
  const im=managerSheets[key],frameWidth=im.width/6,frameHeight=im.height/2;
- const scale=(122*sceneScale*150/160)/292;
+ const heightMultiplier=key==='zhasulan'?1.12:1;
+ const scale=(122*sceneScale*150/160)*heightMultiplier/292;
  const width=frameWidth*scale,height=frameHeight*scale;
  c.save();
  c.translate(x,feet);
